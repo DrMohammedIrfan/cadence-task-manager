@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { Menu, Search } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { FocusStudio } from './components/focus/FocusStudio';
@@ -127,7 +128,7 @@ function AppShell() {
       <Sidebar />
 
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 backdrop-blur-md px-4 sm:px-8 py-3">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/92 px-4 sm:px-8 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="flex items-center gap-2.5 lg:hidden">
             <button
               type="button"
@@ -158,16 +159,23 @@ function AppShell() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-8 py-6 pb-24 lg:pb-12">
-          {activeView === 'focus' ? (
-            <FocusStudio />
-          ) : activeView === 'insights' ? (
-            <InsightsView />
-          ) : activeView === 'planner' ? (
-            <DayPlannerView />
-          ) : (
-            <TaskWorkspace quickAddRef={quickAddRef} />
-          )}
+        <main className="flex-1 px-4 sm:px-8 py-6 pb-28 lg:pb-12">
+          <motion.div
+            key={activeView}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {activeView === 'focus' ? (
+              <FocusStudio />
+            ) : activeView === 'insights' ? (
+              <InsightsView />
+            ) : activeView === 'planner' ? (
+              <DayPlannerView />
+            ) : (
+              <TaskWorkspace quickAddRef={quickAddRef} />
+            )}
+          </motion.div>
         </main>
       </div>
 

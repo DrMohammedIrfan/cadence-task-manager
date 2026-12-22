@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -25,8 +26,6 @@ export function ProjectModal() {
     }
   }, [projectModal]);
 
-  if (!projectModal.open) return null;
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -39,18 +38,29 @@ export function ProjectModal() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
-      onClick={closeProjectModal}
-    >
-      <form
-        onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={projectModal.editingProject ? 'Edit Project' : 'New Project'}
-        className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
-      >
+    <AnimatePresence>
+      {projectModal.open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          onClick={closeProjectModal}
+        >
+          <motion.form
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            style={{ willChange: 'transform, opacity' }}
+            onSubmit={handleSubmit}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={projectModal.editingProject ? 'Edit Project' : 'New Project'}
+            className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
+          >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-[var(--ink-primary)]">
             {projectModal.editingProject ? 'Edit Project' : 'New Project'}
@@ -111,7 +121,9 @@ export function ProjectModal() {
             {projectModal.editingProject ? 'Save Changes' : 'Create Project'}
           </button>
         </div>
-      </form>
-    </div>
+          </motion.form>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
