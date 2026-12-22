@@ -950,6 +950,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Cloud Sync (Firebase Auth + Firestore)
+  const formatAuthError = (err: unknown, fallback: string) => {
+    const raw = err instanceof Error ? err.message : fallback;
+    if (raw.includes('auth/unauthorized-domain')) {
+      return 'Add this domain in Firebase Console → Authentication → Settings → Authorized domains, or sign in with Email & Password above.';
+    }
+    if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password')) {
+      return 'Invalid email or password.';
+    }
+    if (raw.includes('auth/email-already-in-use')) {
+      return 'Account already exists — switch to Sign In.';
+    }
+    return raw;
+  };
+
   const signInCloudEmail = useCallback(
     async (email: string, password: string) => {
       setCloudError(null);
@@ -957,7 +971,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await signInWithEmail(email, password);
         addToast('Signed in to Cloud Sync');
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Sign-in failed';
+        const msg = formatAuthError(err, 'Sign-in failed');
         setCloudError(msg);
         throw err;
       }
@@ -972,7 +986,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await signUpWithEmail(email, password);
         addToast('Cloud account created & synced');
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Sign-up failed';
+        const msg = formatAuthError(err, 'Sign-up failed');
         setCloudError(msg);
         throw err;
       }
@@ -986,7 +1000,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await signInWithGoogle();
       addToast('Signed in with Google');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google sign-in failed';
+      const msg = formatAuthError(err, 'Google sign-in failed');
       setCloudError(msg);
     }
   }, [addToast]);

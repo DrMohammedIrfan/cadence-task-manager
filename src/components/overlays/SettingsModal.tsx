@@ -294,13 +294,15 @@ export function SettingsModal() {
                           ? 'Sign In'
                           : 'Create Account'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void signInCloudGoogle()}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-surface-subtle)]"
-                    >
-                      Continue with Google
-                    </button>
+                    {!(typeof window !== 'undefined' && 'Capacitor' in window) && (
+                      <button
+                        type="button"
+                        onClick={() => void signInCloudGoogle()}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-surface-subtle)]"
+                      >
+                        Continue with Google
+                      </button>
+                    )}
                   </div>
                 </form>
               </div>
