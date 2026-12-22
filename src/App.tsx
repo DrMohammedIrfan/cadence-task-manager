@@ -31,6 +31,8 @@ function AppShell() {
     setTemplatesOpen,
     closeProjectModal,
     setMobileSidebarOpen,
+    cloudUser,
+    cloudSyncStatus,
   } = useApp();
   const { toggle, setIsFullscreenFocus } = useTimer();
 
@@ -141,10 +143,32 @@ function AppShell() {
             <span className="text-sm font-bold tracking-tight">Cadence</span>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-            <span>Offline-ready PWA • LocalStorage + IndexedDB</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="hidden lg:inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+          >
+            <span
+              className={`inline-block h-2 w-2 rounded-full ${
+                cloudUser
+                  ? cloudSyncStatus === 'error'
+                    ? 'bg-red-500'
+                    : cloudSyncStatus === 'syncing'
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-emerald-500'
+                  : 'bg-[var(--ink-muted)]'
+              }`}
+            />
+            <span>
+              {cloudUser
+                ? cloudSyncStatus === 'syncing'
+                  ? 'Cloud Syncing...'
+                  : cloudSyncStatus === 'error'
+                    ? 'Sync Error'
+                    : 'Cloud Synced'
+                : 'Local only • Sign in to sync'}
+            </span>
+          </button>
 
           <div className="flex items-center gap-2 ml-auto">
             <MiniTimerBar />

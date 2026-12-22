@@ -17,6 +17,16 @@ import type {
 } from '../types';
 import { addDays, getNextRecurrenceDate, getTodayStr } from '../utils/dates';
 import {
+  getDeviceId,
+  pushWorkspace,
+  signInWithEmail,
+  signInWithGoogle,
+  signOutCloud,
+  signUpWithEmail,
+  subscribeAuth,
+  subscribeWorkspace,
+} from '../utils/firebase';
+import {
   createGoogleCalendarEvent,
   fetchGoogleCalendarEvents,
   generateDemoCalendarEvents,
@@ -124,6 +134,16 @@ interface AppContextValue {
   disconnectGoogle: () => void;
   syncGoogleNow: () => Promise<void>;
   pushTaskToGoogleCalendar: (taskId: string) => Promise<void>;
+  // Cloud Sync (Firebase)
+  cloudUser: { uid: string; email: string | null } | null;
+  cloudSyncStatus: 'offline' | 'syncing' | 'synced' | 'error';
+  lastCloudSyncAt: number | null;
+  cloudError: string | null;
+  signInCloudEmail: (email: string, password: string) => Promise<void>;
+  signUpCloudEmail: (email: string, password: string) => Promise<void>;
+  signInCloudGoogle: () => Promise<void>;
+  signOutCloudAccount: () => Promise<void>;
+  forceCloudSync: () => Promise<void>;
   // Project actions
   addProject: (name: string, color: string) => Project;
   updateProject: (id: string, patch: Partial<Project>) => void;
@@ -162,6 +182,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [googleSyncing, setGoogleSyncing] = useState(false);
   const deepLinkHandledRef = useRef(false);
 
+  // Firebase Cloud Sync state
+  const [cloudUser, setCloudUser] = useState<{ uid: string; email: string | null } | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<
+    'offline' | 'syncing' | 'synced' | 'error'
+  >('offline');
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const skipNextCloudPushRef = useRef(false);
+  const stateRef = useRef<PersistedState>(state);
+  stateRef.current = state;
+
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -172,6 +203,95 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  // Subscribe to Firebase Auth
+  useEffect(() => {
+    const unsub = subscribeAuth((user) => {
+      if (user) {
+        setCloudUser({ uid: user.uid, email: user.email });
+        setCloudError(null);
+      } else {
+        setCloudUser(null);
+        setCloudSyncStatus('offline');
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to Firestore workspace when signed in
+  useEffect(() => {
+    if (!cloudUser) return;
+    setCloudSyncStatus('syncing');
+    const localDeviceId = getDeviceId();
+
+    const unsub = subscribeWorkspace(
+      cloudUser.uid,
+      (remote) => {
+        if (!remote) {
+          // First time signing in on any device: upload current local state
+          void pushWorkspace(cloudUser.uid, stateRef.current)
+            .then(() => {
+              setCloudSyncStatus('synced');
+              setLastCloudSyncAt(Date.now());
+              setCloudError(null);
+            })
+            .catch((err) => {
+              setCloudSyncStatus('error');
+              setCloudError(err instanceof Error ? err.message : 'Cloud upload failed');
+            });
+          return;
+        }
+
+        if (remote.deviceId !== localDeviceId) {
+          skipNextCloudPushRef.current = true;
+          setState({
+            version: 1,
+            tasks: remote.tasks,
+            projects: remote.projects,
+            sessions: remote.sessions,
+            habits: remote.habits,
+            templates: remote.templates,
+            calendarEvents: remote.calendarEvents,
+            settings: remote.settings,
+          });
+        }
+        setCloudSyncStatus('synced');
+        setLastCloudSyncAt(remote.updatedAt || Date.now());
+        setCloudError(null);
+      },
+      (err) => {
+        setCloudSyncStatus('error');
+        setCloudError(err.message);
+      }
+    );
+
+    return () => unsub();
+  }, [cloudUser]);
+
+  // Debounced push to Firestore on local state changes
+  useEffect(() => {
+    if (!cloudUser) return;
+    if (skipNextCloudPushRef.current) {
+      skipNextCloudPushRef.current = false;
+      return;
+    }
+
+    setCloudSyncStatus('syncing');
+    const timer = window.setTimeout(() => {
+      void pushWorkspace(cloudUser.uid, state)
+        .then(() => {
+          setCloudSyncStatus('synced');
+          setLastCloudSyncAt(Date.now());
+          setCloudError(null);
+        })
+        .catch((err) => {
+          setCloudSyncStatus('error');
+          setCloudError(err instanceof Error ? err.message : 'Sync failed');
+        });
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [state, cloudUser]);
 
   // Listen to OS theme preference
   useEffect(() => {
@@ -829,6 +949,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setProjectModal({ open: false, editingProject: null });
   }, []);
 
+  // Cloud Sync (Firebase Auth + Firestore)
+  const signInCloudEmail = useCallback(
+    async (email: string, password: string) => {
+      setCloudError(null);
+      try {
+        await signInWithEmail(email, password);
+        addToast('Signed in to Cloud Sync');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Sign-in failed';
+        setCloudError(msg);
+        throw err;
+      }
+    },
+    [addToast]
+  );
+
+  const signUpCloudEmail = useCallback(
+    async (email: string, password: string) => {
+      setCloudError(null);
+      try {
+        await signUpWithEmail(email, password);
+        addToast('Cloud account created & synced');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Sign-up failed';
+        setCloudError(msg);
+        throw err;
+      }
+    },
+    [addToast]
+  );
+
+  const signInCloudGoogle = useCallback(async () => {
+    setCloudError(null);
+    try {
+      await signInWithGoogle();
+      addToast('Signed in with Google');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed';
+      setCloudError(msg);
+    }
+  }, [addToast]);
+
+  const signOutCloudAccount = useCallback(async () => {
+    await signOutCloud();
+    addToast('Signed out of Cloud Sync');
+  }, [addToast]);
+
+  const forceCloudSync = useCallback(async () => {
+    if (!cloudUser) return;
+    setCloudSyncStatus('syncing');
+    try {
+      await pushWorkspace(cloudUser.uid, stateRef.current);
+      setCloudSyncStatus('synced');
+      setLastCloudSyncAt(Date.now());
+      setCloudError(null);
+      addToast('Cloud workspace synced');
+    } catch (err) {
+      setCloudSyncStatus('error');
+      setCloudError(err instanceof Error ? err.message : 'Sync failed');
+    }
+  }, [cloudUser, addToast]);
+
   const value: AppContextValue = {
     tasks: state.tasks,
     projects: state.projects,
@@ -891,6 +1073,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     disconnectGoogle,
     syncGoogleNow,
     pushTaskToGoogleCalendar,
+    cloudUser,
+    cloudSyncStatus,
+    lastCloudSyncAt,
+    cloudError,
+    signInCloudEmail,
+    signUpCloudEmail,
+    signInCloudGoogle,
+    signOutCloudAccount,
+    forceCloudSync,
     addProject,
     updateProject,
     deleteProject,

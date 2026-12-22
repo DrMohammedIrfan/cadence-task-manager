@@ -1,0 +1,17 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Cadence",
+        "supportEmail": "hama.irfan96@gmail.com",
+        "authorizedRedirectUris": [
+          "https://cadence-tasks-irfan.firebaseapp.com/__/auth/handler"
+        ]
+      }
+    }
+  }
+}

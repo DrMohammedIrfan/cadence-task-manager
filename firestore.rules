@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users/{userId}/workspace
+    // Document ID: state (single document per user storing synced workspace state)
+    // Fields:
+    //   - version: int (required, must equal 1) - schema version
+    //   - tasks: list (required, max 5000 items) - serialized user tasks
+    //   - projects: list (required, max 500 items) - serialized user projects
+    //   - updatedAt: int (required, >= 0) - client sync timestamp (epoch ms)
+    //   - deviceId: string (required, 1..128 chars) - originating device identifier
+    //   - sessions: list (optional, max 5000 items) - serialized focus/work sessions
+    //   - habits: list (optional, max 500 items) - serialized user habits
+    //   - templates: list (optional, max 500 items) - serialized task/project templates
+    //   - calendarEvents: list (optional, max 5000 items) - serialized calendar events
+    //   - settings: map (optional, max 100 keys) - user workspace settings
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the target userId path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidWorkspaceState(data) {
+      return hasRequiredFields(['version', 'tasks', 'projects', 'updatedAt', 'deviceId']) &&
+             hasOnlyAllowedFields(['version', 'tasks', 'projects', 'updatedAt', 'deviceId', 'sessions', 'habits', 'templates', 'calendarEvents', 'settings']) &&
+             data.version is int && data.version == 1 &&
+             data.tasks is list && data.tasks.size() <= 5000 &&
+             data.projects is list && data.projects.size() <= 500 &&
+             data.updatedAt is int && data.updatedAt >= 0 &&
+             data.deviceId is string && data.deviceId.size() > 0 && data.deviceId.size() <= 128 &&
+             (!('sessions' in data) || (data.sessions is list && data.sessions.size() <= 5000)) &&
+             (!('habits' in data) || (data.habits is list && data.habits.size() <= 500)) &&
+             (!('templates' in data) || (data.templates is list && data.templates.size() <= 500)) &&
+             (!('calendarEvents' in data) || (data.calendarEvents is list && data.calendarEvents.size() <= 5000)) &&
+             (!('settings' in data) || (data.settings is map && data.settings.size() <= 100));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId}/workspace/state {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidWorkspaceState(request.resource.data);
+      allow update: if isOwner(userId) && isValidWorkspaceState(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

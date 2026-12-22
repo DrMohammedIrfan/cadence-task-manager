@@ -2,8 +2,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell,
   CalendarSync,
+  Cloud,
   Copy,
   Download,
+  LogOut,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -12,7 +14,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { ChimeSound, ThemePreference } from '../../types';
 import { playChime } from '../../utils/audio';
@@ -34,9 +36,40 @@ export function SettingsModal() {
     connectGoogle,
     disconnectGoogle,
     syncGoogleNow,
+    cloudUser,
+    cloudSyncStatus,
+    lastCloudSyncAt,
+    cloudError,
+    signInCloudEmail,
+    signUpCloudEmail,
+    signInCloudGoogle,
+    signOutCloudAccount,
+    forceCloudSync,
   } = useApp();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const handleCloudAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+    setAuthBusy(true);
+    try {
+      if (authMode === 'signin') {
+        await signInCloudEmail(email, password);
+      } else {
+        await signUpCloudEmail(email, password);
+      }
+      setPassword('');
+    } catch {
+      // cloudError is displayed in UI
+    } finally {
+      setAuthBusy(false);
+    }
+  };
 
   const handleExport = () => {
     const json = exportStateJson(getFullState());
@@ -127,6 +160,153 @@ export function SettingsModal() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
+          {/* Cloud Sync (Cross-Device) */}
+          <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-primary-soft)]/35 p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cloud className="h-4 w-4 text-[var(--accent-primary)]" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink-primary)]">
+                  Cloud Sync (Cross-Device)
+                </h3>
+              </div>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  cloudUser
+                    ? cloudSyncStatus === 'error'
+                      ? 'bg-red-500/15 text-red-500'
+                      : 'bg-emerald-500/15 text-emerald-500'
+                    : 'bg-[var(--bg-surface)] text-[var(--ink-muted)]'
+                }`}
+              >
+                {cloudUser
+                  ? cloudSyncStatus === 'syncing'
+                    ? 'Syncing...'
+                    : cloudSyncStatus === 'error'
+                      ? 'Sync Error'
+                      : 'Live Sync Active'
+                  : 'Not Signed In'}
+              </span>
+            </div>
+
+            {cloudUser ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs">
+                  <p className="font-semibold text-[var(--ink-primary)] truncate">
+                    {cloudUser.email || 'Signed in'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                    {lastCloudSyncAt
+                      ? `Last synced ${new Date(lastCloudSyncAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}`
+                      : 'Real-time Firestore sync enabled'}
+                  </p>
+                </div>
+
+                {cloudError && (
+                  <p className="text-[11px] font-medium text-red-500">{cloudError}</p>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void forceCloudSync()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${cloudSyncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                    />
+                    Sync Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void signOutCloudAccount()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-red-500"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sign Out
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-[11px] text-[var(--ink-secondary)]">
+                  Sign in with the same account on your Mac, Android APK, and Web PWA to sync
+                  tasks, subtasks, habits, and focus sessions automatically.
+                </p>
+
+                <div className="inline-flex rounded-xl bg-[var(--bg-surface)] p-0.5 border border-[var(--border-subtle)] text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode('signin')}
+                    className={`rounded-lg px-3 py-1 transition-colors ${
+                      authMode === 'signin'
+                        ? 'bg-[var(--accent-primary)] text-white'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode('signup')}
+                    className={`rounded-lg px-3 py-1 transition-colors ${
+                      authMode === 'signup'
+                        ? 'bg-[var(--accent-primary)] text-white'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    Create Account
+                  </button>
+                </div>
+
+                <form onSubmit={handleCloudAuthSubmit} className="space-y-2">
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email address"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password (min 6 chars)"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                  {cloudError && (
+                    <p className="text-[11px] font-medium text-red-500">{cloudError}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="submit"
+                      disabled={authBusy}
+                      className="rounded-xl bg-[var(--accent-primary)] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+                    >
+                      {authBusy
+                        ? 'Please wait...'
+                        : authMode === 'signin'
+                          ? 'Sign In'
+                          : 'Create Account'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void signInCloudGoogle()}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-surface-subtle)]"
+                    >
+                      Continue with Google
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </section>
+
           {/* Appearance */}
           <section className="space-y-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
